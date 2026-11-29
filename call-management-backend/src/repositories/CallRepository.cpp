@@ -39,6 +39,41 @@ CallType parseCallType(const std::string& value)
     throw std::invalid_argument("Invalid call type: " + value);
 }
 
+
+
+std::string toString(Direction direction)
+{
+    switch (direction)
+    {
+        case Direction::Inbound:
+            return "inbound";
+
+        case Direction::Outbound:
+            return "outbound";
+    }
+
+    throw std::invalid_argument("Invalid call direction");
+}
+
+std::string toString(CallType type)
+{
+    switch (type)
+    {
+        case CallType::Answered:
+            return "answered";
+
+        case CallType::Missed:
+            return "missed";
+
+        case CallType::Voicemail:
+            return "voicemail";
+    }
+
+    throw std::invalid_argument("Invalid call type");
+}
+
+
+
 CallRepository::CallRepository()
 {
     std::ifstream file("call-management-backend/data/calls.json");
@@ -54,15 +89,14 @@ CallRepository::CallRepository()
     for (const auto& item : data)
     {
         Call call;
-        call.id = item["id"];
-        call.from_number = item["from_number"];
-        call.to_number = item["to_number"];
-        call.duration = item["duration"];
-        call.is_archived = item["is_archived"];
-        call.created_at = item["created_at"];
-
-        call.direction = parseDirection(item["direction"].get<std::string>());
-        call.calltype = parseCallType(item["call_type"].get<std::string>());
+        call.id = item.at("id");
+        call.from_number = item.at("from_number");
+        call.to_number = item.at("to_number");
+        call.duration = item.at("duration");
+        call.is_archived = item.at("is_archived");
+        call.created_at = item.at("created_at");
+        call.direction = parseDirection(item.at("direction").get<std::string>());
+        call.calltype = parseCallType(item.at("call_type").get<std::string>());
         calls.push_back(call);
     }
 
@@ -79,9 +113,9 @@ CallRepository::CallRepository()
     for (const auto& item : notesData)
     {
         Note note;
-        note.id = item["id"];
-        note.call_id = item["call_id"];
-        note.content = item["content"];
+        note.id = item.at("id");
+        note.call_id = item.at("call_id");
+        note.content = item.at("content");
 
         notes.push_back(note);
     }
@@ -91,11 +125,11 @@ std::vector<Call> CallRepository::getAllCalls() const
 {
     std::vector<Call> activeCalls;
 
-    for (int i = 0; i < calls.size(); i++)
+    for (const auto& call : calls)
     {
-        if (!calls[i].is_archived)
+        if (!call.is_archived)
         {
-            activeCalls.push_back(calls[i]);
+            activeCalls.push_back(call);
         }
     }
 
@@ -110,7 +144,6 @@ std::optional<Call> CallRepository::getCallById(int id) const
         {
             Call result = call;
 
-            result.notes.clear();
 
             for (const auto& note : notes)
             {

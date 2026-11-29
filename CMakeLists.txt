@@ -9,10 +9,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(nlohmann_json CONFIG REQUIRED
-    PATHS "C:/vcpkg/packages/nlohmann-json_x64-windows/share/nlohmann_json"
-    NO_DEFAULT_PATH
-)
+find_package(nlohmann_json CONFIG REQUIRED)
 
 find_package(Crow CONFIG REQUIRED)
 
@@ -33,5 +30,15 @@ add_executable(call-management-tests
 
 target_link_libraries(call-management-tests
     PRIVATE nlohmann_json::nlohmann_json
-    Crow::Crow
+)
+
+enable_testing()
+
+add_test(
+    NAME repository-tests
+    COMMAND call-management-tests
+)
+
+set_tests_properties(repository-tests PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )

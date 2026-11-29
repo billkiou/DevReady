@@ -5,6 +5,10 @@
 #include <optional>
 #include "../models/Call.h"
 #include "../models/Note.h"
+#include <string>
+
+std::string toString(Direction direction);
+std::string toString(CallType type);
 
 class CallRepository {
     public:
