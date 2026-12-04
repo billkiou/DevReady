@@ -2,13 +2,18 @@
 
 A C++ backend application for managing call records, built as part of the DevReady Accelerator.
 
+The application provides a REST API for retrieving and archiving calls, accessing associated notes, and handling HTTP errors through consistent JSON responses. It includes automated testing and a Continuous Integration pipeline using GitHub Actions.
+
 ## Technologies
 
-- C++17
-- Crow HTTP Framework
-- nlohmann/json
-- CMake
-- vcpkg
+- **C++17** — Core programming language, providing strong typing and efficient execution.
+- **Crow** — Lightweight C++ HTTP framework for building REST APIs.
+- **nlohmann/json** — JSON parsing and serialization.
+- **libcurl** — HTTP requests for automated API testing.
+- **CMake** — Build configuration and project management.
+- **vcpkg** — Dependency installation and management.
+- **CTest** — Automated repository test execution.
+- **GitHub Actions** — Continuous Integration and automated builds and tests.
 
 ## Features
 
@@ -17,7 +22,78 @@ A C++ backend application for managing call records, built as part of the DevRea
 - Archive a call and return the updated call
 - Load initial data from JSON files
 - Handle HTTP errors with consistent JSON responses
-- Repository testing with CTest
+- Separation of data models, repository logic and HTTP routes
+- Automated repository unit tests
+- Automated HTTP API tests
+- Continuous Integration with GitHub Actions
+- Automated dependency installation and compilation
+
+## Prerequisites
+
+Before building the project on Windows, make sure the following tools are installed:
+
+- Git
+- CMake 3.20 or later
+- Visual Studio or Visual Studio Build Tools with C++ support
+- vcpkg
+
+The required C++ libraries are declared in the `vcpkg.json` manifest file:
+
+- Crow
+- nlohmann-json
+- curl
+
+These dependencies are installed automatically during CMake configuration through vcpkg manifest mode.
+
+## Installation
+
+Clone the repository:
+
+```powershell
+git clone https://github.com/billkiou/DevReady.git
+cd DevReady
+```
+
+If vcpkg is not already installed, clone it into a separate directory and run its bootstrap script:
+
+```powershell
+git clone https://github.com/microsoft/vcpkg.git C:/vcpkg
+C:/vcpkg/bootstrap-vcpkg.bat
+```
+
+## Build and Run
+
+Run the following commands from the root directory of the repository.
+
+Configure the project using CMake and vcpkg:
+
+```powershell
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="C:/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+```
+
+Adjust the vcpkg path according to your local installation.
+
+Build:
+
+```powershell
+cmake --build build --config Debug
+```
+
+The build generates three executables:
+
+- `call-management-backend.exe`
+- `call-management-tests.exe`
+- `call-management-api-tests.exe`
+
+Run the server:
+
+```powershell
+.\build\Debug\call-management-backend.exe
+```
+
+The server must be started from the repository root because the application uses relative paths to load the JSON data files.
+
+The API runs at `http://localhost:18080`.
 
 ## API Endpoints
 
@@ -37,32 +113,6 @@ A C++ backend application for managing call records, built as part of the DevRea
 | 500 Internal Server Error | Unexpected server error |
 
 All API responses use the `application/json` content type.
-
-## Build and Run
-
-Run the following commands from the root directory of the repository.
-
-Configure the project using CMake and vcpkg:
-
-```powershell
-cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="C:/path/to/vcpkg/scripts/buildsystems/vcpkg.cmake"
-```
-
-Build:
-
-```powershell
-cmake --build build --config Debug
-```
-
-Run the server:
-
-```powershell
-.\build\Debug\call-management-backend.exe
-```
-
-The server must be started from the repository root because the application uses relative paths to load the JSON data files.
-
-The API runs at `http://localhost:18080`.
 
 ## Example Requests
 
@@ -150,7 +200,19 @@ Startup exceptions are handled separately. An error message is printed to the st
 
 ## Testing
 
-Build the project and run the repository tests using CTest:
+The project includes 13 automated test functions covering repository logic and HTTP API behavior.
+
+Tests use the standard C++ `assert` macro to validate expected results.
+
+The project must be built in Debug configuration to ensure that assertions remain enabled.
+
+### Repository Unit Tests
+
+Repository tests validate the application logic independently of the HTTP server.
+
+Each test creates its own repository instance to avoid sharing modified data between tests.
+
+Run the repository tests using CTest:
 
 ```powershell
 ctest --test-dir build -C Debug --output-on-failure
@@ -158,17 +220,95 @@ ctest --test-dir build -C Debug --output-on-failure
 
 The repository tests cover:
 
-- Retrieving an existing call
 - Retrieving a non-existent call
-- Retrieving calls with and without notes
+- Retrieving a call without notes
+- Retrieving a call with its associated notes
 - Archiving an existing call
 - Archiving a non-existent call
 - Excluding archived calls from the active calls list
 
-HTTP endpoints and status codes (200, 404, 405) were also manually tested using curl.
+Expected result:
 
-## Notes
+```text
+100% tests passed out of 1
+```
 
-Call data is loaded from JSON files at startup. Archiving modifies the in-memory repository and is not persisted to the source JSON files.
+CTest reports one registered test executable, which contains six individual test functions.
 
-Restarting the server restores the initial data.
+### HTTP API Tests
+
+HTTP API tests use libcurl to send requests to the running backend server and validate HTTP status codes and JSON responses.
+
+The API tests cover:
+
+| Test | Expected Result |
+|---|---|
+| GET `/calls` | 200 OK — Active calls returned |
+| GET `/calls/1` | 200 OK — Call returned with its notes |
+| GET `/calls/999` | 404 Not Found |
+| PATCH `/calls/1/archive` | 200 OK — Call archived and excluded from active calls |
+| PATCH `/calls/999/archive` | 404 Not Found |
+| GET `/invalid` | 404 Not Found |
+| POST `/calls` | 405 Method Not Allowed |
+
+Start the backend server in one terminal:
+
+```powershell
+.\build\Debug\call-management-backend.exe
+```
+
+Open a second terminal from the repository root and run:
+
+```powershell
+.\build\Debug\call-management-api-tests.exe
+```
+
+Expected result:
+
+```text
+All API tests passed!
+```
+
+The archive test modifies the in-memory data. Restart the backend server before each execution of the API test suite to ensure a consistent initial state.
+
+## Continuous Integration
+
+The project uses GitHub Actions to automatically build and test the application.
+
+The CI workflow is defined in:
+
+```text
+.github/workflows/ci.yml
+```
+
+The pipeline is triggered automatically on:
+
+- Git pushes
+- Pull requests
+
+The workflow runs on a Windows runner and performs the following steps:
+
+1. Checkout the repository.
+2. Set up vcpkg.
+3. Configure CMake and install dependencies.
+4. Build the project in Debug configuration.
+5. Execute repository unit tests using CTest.
+6. Start the backend server.
+7. Execute automated HTTP API tests.
+8. Stop the backend server.
+
+If the build or any test fails, the pipeline reports a failure.
+
+The backend server is stopped after testing, even if a previous step fails.
+
+Pipeline execution results and logs are available in the Actions tab of the GitHub repository.
+
+## Known Limitations
+
+- Call data is loaded from JSON files at startup.
+- Archiving modifies the in-memory repository and is not persisted to the source JSON files.
+- Restarting the server restores the initial data.
+- The application does not currently use a persistent database.
+- The API test suite requires a running backend server.
+- Authentication and authorization are not currently implemented.
+- Continuous Integration is implemented, but automated delivery and production deployment are not currently configured.
