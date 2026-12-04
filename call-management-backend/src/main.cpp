@@ -1,74 +1,144 @@
-
 #include <iostream>
-#include <vector>
+#include <crow.h>
 #include "repositories/CallRepository.h"
+#include <stdexcept>
+
+
+crow::json::wvalue callToJson(const Call& call)
+{
+    crow::json::wvalue response;
+
+    response["id"] = std::to_string(call.id);
+    response["direction"] = toString(call.direction);
+    response["call_type"] = toString(call.calltype);
+    response["from"] = call.from_number;
+    response["to"] = call.to_number;
+    response["duration"] = call.duration;
+    response["is_archived"] = call.is_archived;
+    response["created_at"] = call.created_at;
+    response["notes"] = crow::json::wvalue::list();
+
+    for (size_t i = 0; i < call.notes.size(); i++)
+    {
+        crow::json::wvalue noteJson;
+
+        noteJson["id"] = std::to_string(call.notes[i].id);
+        noteJson["call_id"] = std::to_string(call.notes[i].call_id);
+        noteJson["content"] = call.notes[i].content;
+
+        response["notes"][i] = std::move(noteJson);
+    }
+
+    return response;
+}
+
+
+crow::response jsonError(int statusCode, const std::string& message)
+{
+    crow::json::wvalue body;
+    body["error"] = message;
+
+    crow::response response(statusCode, body.dump());
+    response.set_header("Content-Type", "application/json");
+
+    return response;
+}
+
 
 int main()
 {
-    std::cout << "Call Management Backend" << std::endl;
+    try {
+    crow::SimpleApp app;
 
-    // Create repository and load calls and notes from JSON files
+app.exception_handler([](crow::response& res) {
+    res = jsonError(500, "Internal server error");
+    res.end();
+});
+
+
     CallRepository repository;
 
-    //Search for a call that does not exist
-    Call* missingCall = repository.getCallById(999);
+    CROW_ROUTE(app, "/calls") ([&repository]() {
 
-    if (missingCall == nullptr)
+        std::vector<Call> calls = repository.getAllCalls();
+
+        crow::json::wvalue response;
+        response["calls"] = crow::json::wvalue::list();
+
+        for (size_t i = 0; i <calls.size(); i++)
+        {
+            crow::json::wvalue callJson;
+
+            callJson["id"] = std::to_string(calls[i].id);
+            callJson["direction"] = toString(calls[i].direction);
+            callJson["call_type"] = toString(calls[i].calltype);
+            callJson["from"] = calls[i].from_number;
+            callJson["to"] = calls[i].to_number;
+            callJson["duration"] = calls[i].duration;
+            callJson["is_archived"] = calls[i].is_archived;
+            callJson["created_at"] = calls[i].created_at;
+
+            response["calls"][i] = std::move(callJson);
+        }
+
+
+
+        return response;
+    });
+
+
+
+    CROW_ROUTE(app, "/calls/<int>") ([&repository](int callid) {
+
+    std::optional<Call> call = repository.getCallById(callid);
+
+    if (!call.has_value())
     {
-        std::cout << "Call 999 not found" << std::endl;
+        return jsonError(404, "Call not found");
     }
 
-    //Get a call that exists but has no notes
-    Call* call11 = repository.getCallById(11);
+    return crow::response(200, callToJson(*call));
 
-    if (call11 != nullptr)
+    });
+
+
+    CROW_ROUTE(app, "/calls/<int>/archive").methods(crow::HTTPMethod::PATCH)([&repository](int callid) {
+
+    std::optional<Call> call = repository.archiveCall(callid);
+
+        if (!call.has_value())
+        {
+            return jsonError(404, "Call not found");
+        }
+
+        return crow::response(200, callToJson(*call));
+
+    });
+
+
+    CROW_CATCHALL_ROUTE(app)([](crow::response& res) {
+    if (res.code == 405)
     {
-        std::cout << "Call 11 notes: " << call11->notes.size() << std::endl;
-    }
-
-    //Get an existing call and check its notes
-    Call* call = repository.getCallById(1);
-
-    if (call != nullptr)
-    {
-        std::cout << "Call found! ID: " << call->id << std::endl;
-        std::cout << "Notes count: " << call->notes.size() << std::endl;
+        res = jsonError(405, "Method not allowed");
     }
     else
     {
-        std::cout << "Call not found!" << std::endl;
+        res = jsonError(404, "Not found");
     }
 
-    //Archive an existing call
-    Call* archived = repository.archiveCall(1);
+    res.end();
+    });
 
-    if (archived != nullptr)
-    {
-        std::cout << "Call archived successfully!" << std::endl;
-        std::cout << "Is archived: " << archived->is_archived << std::endl;
-    }
-    else
-    {
-        std::cout << "Call not found!" << std::endl;
-    }
 
-    // Test 5: Try to archive a call that does not exist
-    Call* missingArchive = repository.archiveCall(999);
+    app.port(18080).run();
 
-    if (missingArchive == nullptr)
-    {
-        std::cout << "Call 999 cannot be archived" << std::endl;
-    }
-
-    //Get all non-archived calls
-    std::vector<Call> activeCalls = repository.getAllCalls();
-
-    std::cout << "Active Calls:" << std::endl;
-
-    for (int i = 0; i < activeCalls.size(); i++)
-    {
-        std::cout << "Call ID: " << activeCalls[i].id << std::endl;
-    }
 
     return 0;
+    
+    }
+        catch (const std::exception& error)
+    {
+        std::cerr << "Application error: " << error.what() << std::endl;
+        return 1;
+    }
 }
