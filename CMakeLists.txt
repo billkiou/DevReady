@@ -13,6 +13,8 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 find_package(Crow CONFIG REQUIRED)
 
+find_package(CURL REQUIRED)
+
 add_executable(call-management-backend
     call-management-backend/src/main.cpp
     call-management-backend/src/repositories/CallRepository.cpp
@@ -41,4 +43,14 @@ add_test(
 
 set_tests_properties(repository-tests PROPERTIES
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+
+add_executable(call-management-api-tests
+    call-management-backend/tests/ApiTest.cpp
+)
+
+target_link_libraries(call-management-api-tests
+    PRIVATE
+    CURL::libcurl
+    nlohmann_json::nlohmann_json
 )

@@ -1,0 +1,40 @@
+name: CI Pipeline
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup vcpkg
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git vcpkg
+          .\vcpkg\bootstrap-vcpkg.bat
+
+      - name: Configure CMake
+        run: cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+
+      - name: Build project
+        run: cmake --build build --config Debug
+
+      - name: Run repository tests
+        run: ctest --test-dir build -C Debug --output-on-failure
+
+      - name: Start backend server
+        run: |
+          Start-Process -FilePath ".\build\Debug\call-management-backend.exe" -PassThru
+          Start-Sleep -Seconds 5
+
+      - name: Run API tests
+        run: .\build\Debug\call-management-api-tests.exe
+
+      - name: Stop backend server
+        if: always()
+        run: |
+          Get-Process -Name "call-management-backend" -ErrorAction SilentlyContinue | Stop-Process -Force
