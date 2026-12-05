@@ -1,0 +1,5 @@
+.git
+.vscode
+build
+build-linux
+vcpkg_installed
