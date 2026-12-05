@@ -1,8 +1,9 @@
+
 # Call Management Backend
 
 A C++ backend application for managing call records, built as part of the DevReady Accelerator.
 
-The application provides a REST API for retrieving and archiving calls, accessing associated notes, and handling HTTP errors through consistent JSON responses. It includes automated testing and a Continuous Integration pipeline using GitHub Actions.
+The application provides a REST API for retrieving and archiving calls, accessing associated notes, and handling HTTP errors through consistent JSON responses. It includes automated testing, Docker containerization, and a Continuous Integration and Continuous Delivery pipeline using GitHub Actions.
 
 ## Technologies
 
@@ -13,7 +14,9 @@ The application provides a REST API for retrieving and archiving calls, accessin
 - **CMake** — Build configuration and project management.
 - **vcpkg** — Dependency installation and management.
 - **CTest** — Automated repository test execution.
-- **GitHub Actions** — Continuous Integration and automated builds and tests.
+- **GitHub Actions** — Continuous Integration and Continuous Delivery.
+- **Docker** — Application containerization and portable execution.
+- **GitHub Container Registry (GHCR)** — Storage and distribution of Docker images.
 
 ## Features
 
@@ -27,6 +30,9 @@ The application provides a REST API for retrieving and archiving calls, accessin
 - Automated HTTP API tests
 - Continuous Integration with GitHub Actions
 - Automated dependency installation and compilation
+- Docker-based application execution
+- Automated Docker image building and publishing configuration
+- Continuous Delivery through GitHub Container Registry
 
 ## Prerequisites
 
@@ -44,6 +50,8 @@ The required C++ libraries are declared in the `vcpkg.json` manifest file:
 - curl
 
 These dependencies are installed automatically during CMake configuration through vcpkg manifest mode.
+
+Alternatively, the application can be built and executed using Docker without installing the C++ development tools locally.
 
 ## Installation
 
@@ -286,7 +294,7 @@ The pipeline is triggered automatically on:
 - Git pushes
 - Pull requests
 
-The workflow runs on a Windows runner and performs the following steps:
+The `build-and-test` job runs on a Windows runner and performs the following steps:
 
 1. Checkout the repository.
 2. Set up vcpkg.
@@ -303,6 +311,99 @@ The backend server is stopped after testing, even if a previous step fails.
 
 Pipeline execution results and logs are available in the Actions tab of the GitHub repository.
 
+## Docker
+
+The application can be built and executed inside a Docker container without installing the C++ development tools locally.
+
+Docker must be installed and running.
+
+The Docker configuration consists of two files:
+
+- `Dockerfile` — Defines the Linux environment, installs the required dependencies, builds the application and starts the backend server.
+- `.dockerignore` — Excludes unnecessary local files from the Docker build context.
+
+### Build the Docker Image
+
+From the repository root, execute:
+
+```powershell
+docker build -t call-management-backend .
+```
+
+This command creates a Docker image containing the compiled application and its dependencies.
+
+### Run the Docker Container
+
+Make sure no other server or container is using port 18080.
+
+```powershell
+docker run --rm --name call-management -p 127.0.0.1:18080:18080 call-management-backend
+```
+
+The container runs the backend server and makes the API accessible locally at:
+
+```text
+http://localhost:18080
+```
+
+Binding the port to `127.0.0.1` restricts access to the local machine.
+
+### Verify the API
+
+Open a second terminal and execute:
+
+```powershell
+curl.exe http://localhost:18080/calls
+```
+
+The API should return a JSON response containing all active calls.
+
+The Docker image build, container execution and GET `/calls` endpoint have been successfully verified locally.
+
+### Stop the Container
+
+```powershell
+docker stop call-management
+```
+
+The container is automatically removed when stopped because it was started with the `--rm` option.
+
+## Continuous Delivery
+
+The GitHub Actions workflow includes a Continuous Delivery job named `publish-docker-image`.
+
+This job runs on an Ubuntu runner and depends on the successful completion of the `build-and-test` job.
+
+The delivery process consists of the following steps:
+
+1. Complete the build and automated tests successfully.
+2. Verify that the workflow was triggered by a push to the `main` branch.
+3. Checkout the repository.
+4. Authenticate with GitHub Container Registry using the GitHub Actions token.
+5. Build the Docker image.
+6. Publish the image to GitHub Container Registry.
+
+The configured Docker image location is:
+
+```text
+ghcr.io/billkiou/call-management-backend:latest
+```
+
+### Pipeline Behavior
+
+| Event | Build and Test | Docker Image Publishing |
+|---|---|---|
+| Push to a development branch | Yes | No |
+| Pull request | Yes | No |
+| Push or merge to main | Yes | Yes, if tests pass |
+| Build or test failure | Failed | No |
+
+This approach ensures that Docker images are published only after the application has successfully passed the automated build and testing process on the main branch.
+
+The pipeline prepares the application for distribution without automatically deploying it to a public server.
+
+Docker image publishing and package visibility will be verified after merging into `main`.
+
 ## Known Limitations
 
 - Call data is loaded from JSON files at startup.
@@ -311,4 +412,4 @@ Pipeline execution results and logs are available in the Actions tab of the GitH
 - The application does not currently use a persistent database.
 - The API test suite requires a running backend server.
 - Authentication and authorization are not currently implemented.
-- Continuous Integration is implemented, but automated delivery and production deployment are not currently configured.
+- Continuous Delivery is configured, but automated server deployment is not implemented.
